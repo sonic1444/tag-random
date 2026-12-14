@@ -59,7 +59,7 @@ document.addEventListener('pointerlockchange', () => {
 
 document.addEventListener('mousemove', e => {
   if (!locked) return;
-  yaw -= e.movementX * 0.0025;
+  yaw += e.movementX * 0.0025;
   pitch -= e.movementY * 0.0022;
   pitch = Math.max(-1.1, Math.min(1.1, pitch));
 });
@@ -192,8 +192,9 @@ function update(dt) {
   const spd = (slide ? 16 : (sprint ? 13.5 : 9.5)) * (player.it ? 1.08 : 1.0);
   const eyeH = slide ? 0.9 : 1.7;
 
-  const fx = -Math.sin(yaw), fz = Math.cos(yaw);
-  const rx = Math.cos(yaw), rz = Math.sin(yaw);
+  const fx = Math.sin(yaw), fz = Math.cos(yaw);
+  const rx = Math.cos(yaw), rz = -Math.sin(yaw);
+
   let mx = 0, mz = 0;
   if (keys.has('KeyW')) { mx += fx; mz += fz; }
   if (keys.has('KeyS')) { mx -= fx; mz -= fz; }
