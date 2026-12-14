@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Neon Dodge</title>
+<style>
+  body {
+    margin: 0;
+    background: #0d0d14;
+    color: #fff;
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 100vh;
+    overflow: hidden;
+  }
+  canvas {
+    background: #141422;
+    border: 2px solid #00f3ff;
+    box-shadow: 0 0 20px rgba(0, 243, 255, 0.3);
+  }
+  #ui {
+    display: flex;
+    justify-content: space-between;
+    width: 500px;
+    margin-bottom: 10px;
+    font-size: 18px;
+    font-weight: bold;
+    letter-spacing: 1px;
+  }
+  .cyan { color: #00f3ff; }
+  .pink { color: #ff007f; }
+</style>
+</head>
+<body>
+
+<div id="ui">
+  <div>SCORE: <span id="score" class="cyan">0</span></div>
+  <div>BEST: <span id="best" class="pink">0</span></div>
+</div>
+<canvas id="game" width="500" height="600"></canvas>
+
+<script>
+  const canvas = document.getElementById('game');
+  const ctx = canvas.getContext('2d');
+  const scoreEl = document.getElementById('score');
+  const bestEl = document.getElementById('best');
+
+  let bestScore = localStorage.getItem('neonDodgeBest') || 0;
+  bestEl.textContent = bestScore;
+
+  let player, obstacles, particles, score, speed, gameOver, keys;
+
+  function init() {
+    player = { x: 235, y: 530, w: 30, h: 30, speed: 6 };
+    obstacles = [];
+    particles = [];
+    score = 0;
+    speed = 4;
+    gameOver = false;
+    keys = {};
+    scoreEl.textContent = 0;
+    loop();
+  }
+
+  window.addEventListener('keydown', e => {
+    keys[e.code] = true;
+    if (gameOver && e.code === 'Space') init();
+  });
+  window.addEventListener('keyup', e => keys[e.code] = false);
+
+  function spawnObstacle() {
+    const w = Math.random() * 80 + 30;
+    const x = Math.random() * (canvas.width - w);
+    obstacles.push({ x, y: -30, w, h: 20, speed: speed + Math.random() * 2 });
+  }
+
+  function createExplosion(x, y, color) {
+    for (let i = 0; i < 25; i++) {
+      particles.push({
+        x, y,
+        vx: (Math.random() - 0.5) * 8,
+        vy: (Math.random() - 0.5) * 8,
+        life: 30,
+        color
+      });
+    }
+  }
+
+  function update() {
+    if (gameOver) return;
+
+    if ((keys['ArrowLeft'] || keys['KeyA']) && player.x > 0) player.x -= player.speed;
+    if ((keys['ArrowRight'] || keys['KeyD']) && player.x < canvas.width - player.w) player.x += player.speed;
+
+    if (Math.random() < 0.04 + (score * 0.0001)) spawnObstacle();
+
+    for (let i = obstacles.length - 1; i >= 0; i--) {
+      let o = obstacles[i];
+      o.y += o.speed;
+
+      // Collision check
+      if (player.x < o.x + o.w && player.x + player.w > o.x &&
+          player.y < o.y + o.h && player.y + player.h > o.y) {
+        gameOver = true;
+        createExplosion(player.x + 15, player.y + 15, '#00f3ff');
+        if (score > bestScore) {
+          bestScore = score;
+          localStorage.setItem('neonDodgeBest', bestScore);
+          bestEl.textContent = bestScore;
+        }
+      }
+
+      if (o.y > canvas.height) {
+        obstacles.splice(i, 1);
+        score++;
+        scoreEl.textContent = score;
+        if (score % 10 === 0) speed += 0.3;
+      }
+    }
+
+    particles.forEach((p, idx) => {
+      p.x += p.vx;
+      p.y += p.vy;
+      p.life--;
+      if (p.life <= 0) particles.splice(idx, 1);
+    });
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    // Draw player
+    if (!gameOver) {
+      ctx.fillStyle = '#00f3ff';
+      ctx.shadowBlur = 15;
+      ctx.shadowColor = '#00f3ff';
+      ctx.fillRect(player.x, player.y, player.w, player.h);
+    }
+
+    // Draw obstacles
+    ctx.fillStyle = '#ff007f';
+    ctx.shadowBlur = 10;
+    ctx.shadowColor = '#ff007f';
+    obstacles.forEach(o => ctx.fillRect(o.x, o.y, o.w, o.h));
+
+    // Draw particles
+    particles.forEach(p => {
+      ctx.fillStyle = p.color;
+      ctx.fillRect(p.x, p.y, 4, 4);
+    });
+
+    ctx.shadowBlur = 0;
+
+    if (gameOver) {
+      ctx.fillStyle = 'rgba(13, 13, 20, 0.8)';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = '#fff';
+      ctx.font = 'bold 36px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('GAME OVER', canvas.width / 2, canvas.height / 2 - 20);
+      ctx.font = '18px sans-serif';
+      ctx.fillStyle = '#00f3ff';
+      ctx.fillText('Press SPACE to Restart', canvas.width / 2, canvas.height / 2 + 25);
+    }
+  }
+
+  function loop() {
+    update();
+    draw();
+    if (!gameOver || particles.length > 0) requestAnimationFrame(loop);
+  }
+
+  init();
+</script>
+</body>
+</html>
