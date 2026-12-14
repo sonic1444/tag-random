@@ -206,10 +206,18 @@ function update(dt) {
   player.vx = mx * spd;
   player.vz = mz * spd;
 
-  if (keys.has('Space') && (player.ground || player.wall)) {
-    player.vy = 11.8;
-    player.ground = false;
+  if (keys.has('Space')) {
+    if (player.ground) {
+      player.vy = 11.8;
+      player.ground = false;
+    } else if (player.wall) {
+      player.vy = 11.2;
+      player.wall = false;
+      keys.delete('Space');
+    }
   }
+
+  
 
   stepPhysics(player, 0.55, eyeH + 0.2, dt);
 
