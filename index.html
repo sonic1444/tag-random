@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<title>3D Burg Tag</title>
+<title>3D Burg Tag - Slopes & Sliding</title>
 <style>
   body { margin: 0; overflow: hidden; background: #0b0e14; font-family: sans-serif; user-select: none; }
   canvas { display: block; width: 100vw; height: 100vh; }
@@ -11,13 +11,14 @@
   #crosshair { position: absolute; top: 50%; left: 50%; width: 12px; height: 12px; border: 2px solid #00e5ff; border-radius: 50%; transform: translate(-50%, -50%); pointer-events: none; }
   #overlay { position: absolute; inset: 0; background: rgba(11, 14, 20, 0.88); display: flex; flex-direction: column; align-items: center; justify-content: center; color: #fff; text-align: center; cursor: pointer; }
   #overlay h1 { font-size: 46px; margin: 0 0 12px; color: #00e5ff; letter-spacing: 2px; }
-  #overlay p { font-size: 16px; color: #cbd5e1; max-width: 520px; line-height: 1.7; }
+  #overlay p { font-size: 16px; color: #cbd5e1; max-width: 540px; line-height: 1.7; }
 </style>
 </head>
 <body>
 
 <div id="hud">
   <div id="status" class="pill">CLICK TO PLAY</div>
+  <div id="speedHud" class="pill" style="color:#00ff88;">SPEED: 0</div>
   <div id="timer" class="pill">TIME: 60.0s</div>
 </div>
 <div id="crosshair"></div>
@@ -25,9 +26,9 @@
 
 <div id="overlay" onclick="startLock()">
   <h1>3D BURG TAG</h1>
-  <p><b>CLICK ANYWHERE TO LOCK MOUSE & PLAY</b><br><br>
-  <b>W A S D</b>: Move &nbsp;|&nbsp; <b>Mouse</b> (or <b>Left/Right Arrows</b>): Turn<br>
-  <b>Space</b>: Jump & Wall-Jump &nbsp;|&nbsp; <b>Shift</b>: Sprint &nbsp;|&nbsp; <b>C</b>: Slide<br><br>
+  <p><b>CLICK ANYWHERE TO PLAY</b><br><br>
+  <b>W A S D</b>: Move &nbsp;|&nbsp; <b>Mouse</b> (or <b>Left/Right Arrows</b>): Look<br>
+  <b>Space</b>: Jump & Wall-Kick &nbsp;|&nbsp; <b>Shift</b>: Sprint &nbsp;|&nbsp; <b>C</b>: Slide (Hold on Ramps for Boost!)<br><br>
   Touch runners to infect them! Red runners are ZOMBIES.</p>
 </div>
 
@@ -35,6 +36,7 @@
 const canvas = document.getElementById('c');
 const ctx = canvas.getContext('2d');
 const statusEl = document.getElementById('status');
+const speedEl = document.getElementById('speedHud');
 const timerEl = document.getElementById('timer');
 const overlay = document.getElementById('overlay');
 
@@ -67,36 +69,48 @@ document.addEventListener('mousemove', e => {
 window.addEventListener('keydown', e => keys.add(e.code));
 window.addEventListener('keyup', e => keys.delete(e.code));
 
-// 3D World Boxes: x, y, z (center), w, h, d (size), color, bounce
+// 3D Boxes: topCol, sideCol, bounce
 const boxes = Array.of(
-  { x: 0, y: 1.5, z: 0, w: 8, h: 3, d: 8, col: '#2563eb', bounce: false },
-  { x: 0, y: 4.5, z: -14, w: 10, h: 1, d: 7, col: '#475569', bounce: false },
-  { x: 0, y: 7.5, z: -26, w: 12, h: 1, d: 7, col: '#64748b', bounce: false },
-  { x: -18, y: 2.5, z: -12, w: 7, h: 5, d: 7, col: '#4f46e5', bounce: false },
-  { x: 18, y: 2.5, z: -12, w: 7, h: 5, d: 7, col: '#4f46e5', bounce: false },
-  { x: -18, y: 5.5, z: 12, w: 9, h: 1, d: 9, col: '#475569', bounce: false },
-  { x: 18, y: 5.5, z: 12, w: 9, h: 1, d: 9, col: '#475569', bounce: false },
-  { x: 0, y: 3.5, z: 22, w: 14, h: 1, d: 6, col: '#475569', bounce: false },
-  { x: -10, y: 0.25, z: 0, w: 3, h: 0.5, d: 3, col: '#00ff88', bounce: true },
-  { x: 10, y: 0.25, z: 0, w: 3, h: 0.5, d: 3, col: '#00ff88', bounce: true },
-  { x: 0, y: 0.25, z: -8, w: 3, h: 0.5, d: 3, col: '#00ff88', bounce: true }
+  { x: 0, y: 1.5, z: 0, w: 8, h: 3, d: 8, topCol: '#3b82f6', sideCol: '#1d4ed8', bounce: false },
+  { x: 0, y: 4.5, z: -15, w: 12, h: 1, d: 8, topCol: '#64748b', sideCol: '#334155', bounce: false },
+  { x: 0, y: 8.0, z: -28, w: 14, h: 1, d: 8, topCol: '#94a3b8', sideCol: '#475569', bounce: false },
+  { x: -20, y: 3.0, z: -12, w: 8, h: 6, d: 8, topCol: '#6366f1', sideCol: '#4338ca', bounce: false },
+  { x: 20, y: 3.0, z: -12, w: 8, h: 6, d: 8, topCol: '#6366f1', sideCol: '#4338ca', bounce: false },
+  { x: -20, y: 5.5, z: 14, w: 10, h: 1, d: 10, topCol: '#64748b', sideCol: '#334155', bounce: false },
+  { x: 20, y: 5.5, z: 14, w: 10, h: 1, d: 10, topCol: '#64748b', sideCol: '#334155', bounce: false },
+  { x: 0, y: 4.0, z: 24, w: 14, h: 1, d: 6, topCol: '#64748b', sideCol: '#334155', bounce: false },
+  { x: -11, y: 0.25, z: 0, w: 3, h: 0.5, d: 3, topCol: '#00ff88', sideCol: '#059669', bounce: true },
+  { x: 11, y: 0.25, z: 0, w: 3, h: 0.5, d: 3, topCol: '#00ff88', sideCol: '#059669', bounce: true }
 );
 
-const player = { x: 0, y: 0, z: 30, vx: 0, vy: 0, vz: 0, ground: false, wall: false, it: false, cd: 0 };
+// 3D Slopes / Ramps: dir = high side ('N' = -z, 'S' = +z, 'E' = +x, 'W' = -x)
+const ramps = Array.of(
+  { x: 0, y: 2.0, z: 14, w: 6, h: 4, d: 14, dir: 'S', topCol: '#38bdf8', sideCol: '#0284c7' },
+  { x: 0, y: 2.25, z: -7, w: 6, h: 4.5, d: 8, dir: 'N', topCol: '#38bdf8', sideCol: '#0284c7' },
+  { x: -20, y: 2.75, z: 2, w: 6, h: 5.5, d: 14, dir: 'S', topCol: '#f59e0b', sideCol: '#b45309' },
+  { x: 20, y: 2.75, z: 2, w: 6, h: 5.5, d: 14, dir: 'S', topCol: '#f59e0b', sideCol: '#b45309' }
+);
+
+const player = {
+  x: 0, y: 0, z: 32, vx: 0, vy: 0, vz: 0,
+  ground: false, wall: false, sliding: false, slideVx: 0, slideVz: 0, onSlope: null,
+  it: false, cd: 0
+};
 const bots = new Array();
 let timer = 60.0;
 
 function resetRound() {
   timer = 60.0;
-  player.x = 0; player.y = 0; player.z = 30; player.vx = 0; player.vy = 0; player.vz = 0;
+  player.x = 0; player.y = 0; player.z = 32; player.vx = 0; player.vy = 0; player.vz = 0;
+  player.sliding = false; player.slideVx = 0; player.slideVz = 0;
   player.it = Math.random() < 0.3;
   bots.length = 0;
-  const spawns = Array.of({ x: -24, z: -24 }, { x: 24, z: -24 }, { x: -24, z: 20 }, { x: 24, z: 20 });
+  const spawns = Array.of({ x: -26, z: -26 }, { x: 26, z: -26 }, { x: -26, z: 22 }, { x: 26, z: 22 });
   for (let i = 0; i < 4; i++) {
     const s = spawns.at(i);
     bots.push({
       name: 'Bot ' + (i + 1), x: s.x, y: 0, z: s.z, vx: 0, vy: 0, vz: 0,
-      ground: false, it: (!player.it && i === 0), cd: 0, dx: 1, dz: 0, ai: 0
+      ground: false, wall: false, onSlope: null, it: (!player.it && i === 0), cd: 0, dx: 1, dz: 0, ai: 0
     });
   }
 }
@@ -108,6 +122,7 @@ function stepPhysics(ent, r, h, dt) {
   ent.y += ent.vy * dt;
   ent.ground = false;
   ent.wall = false;
+  ent.onSlope = null;
 
   if (ent.y <= 0) { ent.y = 0; ent.vy = 0; ent.ground = true; }
   if (ent.x < -38) { ent.x = -38; ent.wall = true; }
@@ -115,6 +130,31 @@ function stepPhysics(ent, r, h, dt) {
   if (ent.z < -38) { ent.z = -38; ent.wall = true; }
   if (ent.z > 38) { ent.z = 38; ent.wall = true; }
 
+  // Ramp / Slope Collisions
+  for (const rm of ramps) {
+    const minX = rm.x - rm.w / 2, maxX = rm.x + rm.w / 2;
+    const minY = rm.y - rm.h / 2, maxY = rm.y + rm.h / 2;
+    const minZ = rm.z - rm.d / 2, maxZ = rm.z + rm.d / 2;
+
+    if (ent.x + r > minX && ent.x - r < maxX && ent.z + r > minZ && ent.z - r < maxZ) {
+      let t = 0;
+      if (rm.dir === 'N') t = (maxZ - ent.z) / rm.d;
+      else if (rm.dir === 'S') t = (ent.z - minZ) / rm.d;
+      else if (rm.dir === 'E') t = (ent.x - minX) / rm.w;
+      else if (rm.dir === 'W') t = (maxX - ent.x) / rm.w;
+      t = Math.max(0, Math.min(1, t));
+
+      const surfY = minY + t * rm.h;
+      if (ent.y <= surfY + 0.35 && ent.y >= minY - 0.6 && ent.vy <= 2.5) {
+        ent.y = surfY;
+        ent.vy = 0;
+        ent.ground = true;
+        ent.onSlope = rm.dir;
+      }
+    }
+  }
+
+  // Box Collisions
   for (const b of boxes) {
     const minX = b.x - b.w / 2, maxX = b.x + b.w / 2;
     const minY = b.y - b.h / 2, maxY = b.y + b.h / 2;
@@ -148,20 +188,18 @@ function project(x, y, z, camX, camY, camZ) {
   return { sx: canvas.width / 2 + (rx / fz) * fov, sy: canvas.height / 2 - (ry / fz) * fov, z: fz };
 }
 
-function drawQuad(p1, p2, p3, p4, fill, stroke) {
-  if (!p1 || !p2 || !p3 || !p4) return;
+function drawPoly(pts, fill, stroke) {
+  for (const p of pts) if (!p) return;
   ctx.beginPath();
-  ctx.moveTo(p1.sx, p1.sy);
-  ctx.lineTo(p2.sx, p2.sy);
-  ctx.lineTo(p3.sx, p3.sy);
-  ctx.lineTo(p4.sx, p4.sy);
+  ctx.moveTo(pts.at(0).sx, pts.at(0).sy);
+  for (let i = 1; i < pts.length; i++) ctx.lineTo(pts.at(i).sx, pts.at(i).sy);
   ctx.closePath();
   ctx.fillStyle = fill;
   ctx.fill();
   if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 1.5; ctx.stroke(); }
 }
 
-function draw3DBox(cx, cy, cz, w, h, d, col, camX, camY, camZ) {
+function draw3DBox(cx, cy, cz, w, h, d, topCol, sideCol, camX, camY, camZ) {
   const hw = w / 2, hh = h / 2, hd = d / 2;
   const c0 = project(cx - hw, cy - hh, cz - hd, camX, camY, camZ);
   const c1 = project(cx + hw, cy - hh, cz - hd, camX, camY, camZ);
@@ -172,93 +210,143 @@ function draw3DBox(cx, cy, cz, w, h, d, col, camX, camY, camZ) {
   const c6 = project(cx + hw, cy + hh, cz + hd, camX, camY, camZ);
   const c7 = project(cx - hw, cy + hh, cz + hd, camX, camY, camZ);
 
-  drawQuad(c3, c2, c6, c7, col, '#0f172a');
-  drawQuad(c0, c1, c2, c3, col, '#0f172a');
-  drawQuad(c4, c5, c6, c7, col, '#0f172a');
-  drawQuad(c0, c4, c7, c3, col, '#0f172a');
-  drawQuad(c1, c5, c6, c2, col, '#0f172a');
+  drawPoly(Array.of(c0, c1, c2, c3), sideCol, '#0f172a');
+  drawPoly(Array.of(c4, c5, c6, c7), sideCol, '#0f172a');
+  drawPoly(Array.of(c0, c4, c7, c3), sideCol, '#0f172a');
+  drawPoly(Array.of(c1, c5, c6, c2), sideCol, '#0f172a');
+  drawPoly(Array.of(c3, c2, c6, c7), topCol, '#0f172a');
 }
 
+function draw3DRamp(rm, camX, camY, camZ) {
+  const hw = rm.w / 2, hh = rm.h / 2, hd = rm.d / 2;
+  const yBot = rm.y - hh, yTop = rm.y + hh;
+  const yNW = (rm.dir === 'N' || rm.dir === 'W') ? yTop : yBot;
+  const yNE = (rm.dir === 'N' || rm.dir === 'E') ? yTop : yBot;
+  const ySW = (rm.dir === 'S' || rm.dir === 'W') ? yTop : yBot;
+  const ySE = (rm.dir === 'S' || rm.dir === 'E') ? yTop : yBot;
+
+  const bNW = project(rm.x - hw, yBot, rm.z - hd, camX, camY, camZ);
+  const bNE = project(rm.x + hw, yBot, rm.z - hd, camX, camY, camZ);
+const bSE = project(rm.x + hw, yBot, rm.z + hd, camX, camY, camZ);
+const bSW = project(rm.x - hw, yBot, rm.z + hd, camX, camY, camZ);
+const tNW = project(rm.x - hw, yNW, rm.z - hd, camX, camY, camZ);
+const tNE = project(rm.x + hw, yNE, rm.z - hd, camX, camY, camZ);
+const tSE = project(rm.x + hw, ySE, rm.z + hd, camX, camY, camZ);
+const tSW = project(rm.x - hw, ySW, rm.z + hd, camX, camY, camZ);
+drawPoly(Array.of(bNW, bNE, tNE, tNW), rm.sideCol, '#0f172a');
+drawPoly(Array.of(bSW, bSE, tSE, tSW), rm.sideCol, '#0f172a');
+drawPoly(Array.of(bNW, bSW, tSW, tNW), rm.sideCol, '#0f172a');
+drawPoly(Array.of(bNE, bSE, tSE, tNE), rm.sideCol, '#0f172a');
+drawPoly(Array.of(tNW, tNE, tSE, tSW), rm.topCol, '#0f172a');
+}
 function update(dt) {
-  if (!locked) return;
-  timer -= dt;
-  if (player.cd > 0) player.cd -= dt;
-
-  if (keys.has('ArrowLeft')) yaw += 2.2 * dt;
-  if (keys.has('ArrowRight')) yaw -= 2.2 * dt;
-
-  const slide = keys.has('KeyC');
-  const sprint = keys.has('ShiftLeft') && !slide;
-  const spd = (slide ? 16 : (sprint ? 13.5 : 9.5)) * (player.it ? 1.08 : 1.0);
-  const eyeH = slide ? 0.9 : 1.7;
-
-  const fx = Math.sin(yaw), fz = Math.cos(yaw);
-  const rx = Math.cos(yaw), rz = -Math.sin(yaw);
-
-  let mx = 0, mz = 0;
-  if (keys.has('KeyW')) { mx += fx; mz += fz; }
-  if (keys.has('KeyS')) { mx -= fx; mz -= fz; }
-  if (keys.has('KeyD')) { mx += rx; mz += rz; }
-  if (keys.has('KeyA')) { mx -= rx; mz -= rz; }
-  const len = Math.hypot(mx, mz);
-  if (len > 0) { mx /= len; mz /= len; }
-
-  player.vx = mx * spd;
-  player.vz = mz * spd;
-
-  if (keys.has('Space')) {
-    if (player.ground) {
-      player.vy = 11.8;
-      player.ground = false;
-    } else if (player.wall) {
-      player.vy = 11.2;
-      player.wall = false;
-      keys.delete('Space');
-    }
-  }
-
-  
-
-  stepPhysics(player, 0.55, eyeH + 0.2, dt);
-
-  for (const b of bots) {
-    if (b.cd > 0) b.cd -= dt;
-    b.ai -= dt;
-
-    let tx = player.x, tz = player.z, ty = player.y, track = false;
-    if (b.it && !player.it) { track = true; }
-    else if (!b.it && player.it) { tx = b.x + (b.x - player.x); tz = b.z + (b.z - player.z); track = true; }
-
-    if (track) {
-      const dx = tx - b.x, dz = tz - b.z, d = Math.hypot(dx, dz) || 1;
-      b.dx = dx / d; b.dz = dz / d;
-      if (b.ground && (ty > b.y + 1 || Math.random() < 0.03)) b.vy = 11.8;
-    } else if (b.ai <= 0) {
-      b.ai = 1 + Math.random() * 1.5;
-      const a = Math.random() * Math.PI * 2;
-      b.dx = Math.cos(a); b.dz = Math.sin(a);
-      if (b.ground && Math.random() < 0.5) b.vy = 11.8;
-    }
-
-    const bSpd = b.it ? 9.8 : 8.5;
-    b.vx = b.dx * bSpd;
-    b.vz = b.dz * bSpd;
-    stepPhysics(b, 0.55, 2.0, dt);
-
-    if (Math.hypot(player.x - b.x, player.z - b.z) < 1.6 && Math.abs(player.y - b.y) < 2.0) {
-      if (player.it && !b.it && b.cd <= 0) { b.it = true; b.cd = 1.0; }
-      else if (b.it && !player.it && player.cd <= 0) { player.it = true; player.cd = 1.0; }
-    }
-    for (const b2 of bots) {
-      if (b !== b2 && b.it && !b2.it && b2.cd <= 0 && Math.hypot(b.x - b2.x, b.z - b2.z) < 1.6 && Math.abs(b.y - b2.y) < 2.0) {
-        b2.it = true; b2.cd = 1.0;
-      }
-    }
-  }
-
-  let surv = player.it ? 0 : 1;
-  for (const b of bots) if (!b.it) surv++;
-
+if (!locked) return;
+timer -= dt;
+if (player.cd > 0) player.cd -= dt;
+if (keys.has('ArrowLeft')) yaw -= 2.2 * dt;
+if (keys.has('ArrowRight')) yaw += 2.2 * dt;
+const wantsSlide = keys.has('KeyC');
+const sprint = keys.has('ShiftLeft') && !wantsSlide;
+const baseSpd = (sprint ? 13.5 : 9.5) * (player.it ? 1.08 : 1.0);
+const fx = Math.sin(yaw), fz = Math.cos(yaw);
+const rx = Math.cos(yaw), rz = -Math.sin(yaw);
+let mx = 0, mz = 0;
+if (keys.has('KeyW')) { mx += fx; mz += fz; }
+if (keys.has('KeyS')) { mx -= fx; mz -= fz; }
+if (keys.has('KeyD')) { mx += rx; mz += rz; }
+if (keys.has('KeyA')) { mx -= rx; mz -= rz; }
+const len = Math.hypot(mx, mz);
+if (len > 0) { mx /= len; mz /= len; }
+// Momentum Sliding & Slope Boost Logic
+if (wantsSlide && player.ground) {
+if (!player.sliding) {
+player.sliding = true;
+const curSpd = Math.hypot(player.vx, player.vz);
+const boost = Math.max(curSpd * 1.35, 13.0);
+const dirX = len > 0 ? mx : fx;
+const dirZ = len > 0 ? mz : fz;
+player.slideVx = dirX * boost;
+player.slideVz = dirZ * boost;
+}
+// Accelerate down slopes!
+if (player.onSlope === 'S') player.slideVz -= 18 * dt;
+else if (player.onSlope === 'N') player.slideVz += 18 * dt;
+else if (player.onSlope === 'E') player.slideVx -= 18 * dt;
+else if (player.onSlope === 'W') player.slideVx += 18 * dt;
+else {
+// Flat ground friction
+player.slideVx *= Math.pow(0.45, dt);
+player.slideVz *= Math.pow(0.45, dt);
+}
+// Slight steering during slide
+player.slideVx += mx * 6 * dt;
+player.slideVz += mz * 6 * dt;
+// Cap max slide speed
+const sSpd = Math.hypot(player.slideVx, player.slideVz);
+if (sSpd > 24) {
+player.slideVx = (player.slideVx / sSpd) * 24;
+player.slideVz = (player.slideVz / sSpd) * 24;
+}
+player.vx = player.slideVx;
+player.vz = player.slideVz;
+} else {
+player.sliding = false;
+// Preserve air momentum if jumping out of a slide!
+if (!player.ground && Math.hypot(player.vx, player.vz) > baseSpd) {
+player.vx += mx * 8 * dt;
+player.vz += mz * 8 * dt;
+} else {
+player.vx = mx * baseSpd;
+player.vz = mz * baseSpd;
+}
+}
+const eyeH = player.sliding ? 0.85 : 1.7;
+if (keys.has('Space')) {
+if (player.ground) {
+player.vy = 11.8;
+player.ground = false;
+player.sliding = false;
+} else if (player.wall) {
+player.vy = 11.2;
+player.wall = false;
+keys.delete('Space');
+}
+}
+stepPhysics(player, 0.55, eyeH + 0.2, dt);
+const curSpeed = Math.round(Math.hypot(player.vx, player.vz));
+speedEl.textContent = 'SPEED: ' + curSpeed + (player.sliding ? ' [SLIDE]' : '');
+for (const b of bots) {
+if (b.cd > 0) b.cd -= dt;
+b.ai -= dt;
+let tx = player.x, tz = player.z, ty = player.y, track = false;
+if (b.it && !player.it) { track = true; }
+else if (!b.it && player.it) { tx = b.x + (b.x - player.x); tz = b.z + (b.z - player.z); track = true; }
+if (track) {
+const dx = tx - b.x, dz = tz - b.z, d = Math.hypot(dx, dz) || 1;
+b.dx = dx / d; b.dz = dz / d;
+if (b.ground && (ty > b.y + 1 || Math.random() < 0.03)) b.vy = 11.8;
+} else if (b.ai <= 0) {
+b.ai = 1 + Math.random() * 1.5;
+const a = Math.random() * Math.PI * 2;
+b.dx = Math.cos(a); b.dz = Math.sin(a);
+if (b.ground && Math.random() < 0.5) b.vy = 11.8;
+}
+const bSpd = b.it ? 9.8 : 8.5;
+b.vx = b.dx * bSpd;
+b.vz = b.dz * bSpd;
+stepPhysics(b, 0.55, 2.0, dt);
+if (Math.hypot(player.x - b.x, player.z - b.z) < 1.6 && Math.abs(player.y - b.y) < 2.0) {
+if (player.it && !b.it && b.cd <= 0) { b.it = true; b.cd = 1.0; }
+else if (b.it && !player.it && player.cd <= 0) { player.it = true; player.cd = 1.0; }
+}
+for (const b2 of bots) {
+if (b !== b2 && b.it && !b2.it && b2.cd <= 0 && Math.hypot(b.x - b2.x, b.z - b2.z) < 1.6 && Math.abs(b.y - b2.y) < 2.0) {
+b2.it = true; b2.cd = 1.0;
+}
+}
+}
+let surv = player.it ? 0 : 1;
+for (const b of bots) if (!b.it) surv++;
 timerEl.textContent = 'TIME: ' + Math.max(0, timer).toFixed(1) + 's';
 statusEl.textContent = player.it ? 'YOU ARE ZOMBIE! Infect Runners (' + surv + ' left)' : 'SURVIVE! Runners left: ' + surv;
 statusEl.style.color = player.it ? '#ff2a6d' : '#00e5ff';
@@ -270,15 +358,13 @@ resetRound();
 }
 }
 function render() {
-const eyeH = keys.has('KeyC') ? 0.9 : 1.7;
+const eyeH = player.sliding ? 0.85 : 1.7;
 const camX = player.x, camY = player.y + eyeH, camZ = player.z;
-// Sky & Ground Horizon
 const horizon = canvas.height / 2 + Math.tan(pitch) * canvas.height * 0.85;
 ctx.fillStyle = '#0f172a';
 ctx.fillRect(0, 0, canvas.width, Math.max(0, horizon));
 ctx.fillStyle = '#1e293b';
 ctx.fillRect(0, Math.max(0, horizon), canvas.width, canvas.height);
-// Floor Grid Lines for Depth Perception
 ctx.strokeStyle = '#334155';
 ctx.lineWidth = 1;
 for (let g = -40; g <= 40; g += 8) {
@@ -289,16 +375,20 @@ const p3 = project(-40, 0, g, camX, camY, camZ);
 const p4 = project(40, 0, g, camX, camY, camZ);
 if (p3 && p4) { ctx.beginPath(); ctx.moveTo(p3.sx, p3.sy); ctx.lineTo(p4.sx, p4.sy); ctx.stroke(); }
 }
-// Sort Boxes & Bots back-to-front (Painter's Algorithm)
 const items = new Array();
 for (const b of boxes) {
-items.push({ dist: Math.hypot(b.x - camX, b.z - camZ), draw: () => draw3DBox(b.x, b.y, b.z, b.w, b.h, b.d, b.col, camX, camY, camZ) });
+items.push({ dist: Math.hypot(b.x - camX, b.z - camZ), draw: () => draw3DBox(b.x, b.y, b.z, b.w, b.h, b.d, b.topCol, b.sideCol, camX, camY, camZ) });
+}
+for (const rm of ramps) {
+items.push({ dist: Math.hypot(rm.x - camX, rm.z - camZ), draw: () => draw3DRamp(rm, camX, camY, camZ) });
 }
 for (const bot of bots) {
 items.push({
 dist: Math.hypot(bot.x - camX, bot.z - camZ),
 draw: () => {
-draw3DBox(bot.x, bot.y + 1.0, bot.z, 1.1, 2.0, 1.1, bot.it ? '#ff2a6d' : '#00e5ff', camX, camY, camZ);
+const tCol = bot.it ? '#ff2a6d' : '#00e5ff';
+const sCol = bot.it ? '#be123c' : '#0284c7';
+draw3DBox(bot.x, bot.y + 1.0, bot.z, 1.1, 2.0, 1.1, tCol, sCol, camX, camY, camZ);
 const top = project(bot.x, bot.y + 2.3, bot.z, camX, camY, camZ);
 if (top) {
 ctx.fillStyle = '#fff'; ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center';
@@ -309,6 +399,22 @@ ctx.fillText(bot.it ? bot.name + ' [ZOMBIE]' : bot.name, top.sx, top.sy);
 }
 items.sort((a, b) => b.dist - a.dist);
 for (const it of items) it.draw();
+// High-Speed Anime Wind Lines around screen edges
+const spd = Math.hypot(player.vx, player.vz);
+if (spd > 13.5) {
+ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+ctx.lineWidth = 2;
+const cx = canvas.width / 2, cy = canvas.height / 2;
+for (let i = 0; i < 16; i++) {
+const ang = (i / 16) * Math.PI * 2 + (performance.now() * 0.01);
+const r1 = Math.min(cx, cy) * 0.72;
+const r2 = Math.max(cx, cy) * 1.15;
+ctx.beginPath();
+ctx.moveTo(cx + Math.cos(ang) * r1, cy + Math.sin(ang) * r1);
+ctx.lineTo(cx + Math.cos(ang) * r2, cy + Math.sin(ang) * r2);
+ctx.stroke();
+}
+}
 }
 resetRound();
 let last = performance.now();
@@ -323,7 +429,6 @@ requestAnimationFrame(loop);
   </script>
 </body>
 </html>
-
 
 
 
