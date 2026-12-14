@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
+  <script src="https://unpkg.com"></script>
 <head>
 <meta charset="UTF-8">
 <title>3D Burg Tag - Modes & UI</title>
@@ -32,6 +33,15 @@
 <div id="overlay">
   <h1>3D BURG TAG</h1>
   <div id="subMsg">Choose a game mode and click PLAY!</div>
+  <div class="modes" style="margin-bottom: 12px;">
+    <button id="btnVsBots" class="mode-btn active" onclick="setLobbyType('bots')">Play vs Bots</button>
+    <button id="btnMulti" class="mode-btn" onclick="setLobbyType('multi')">Online Multiplayer (8P)</button>
+  </div>
+  <div id="multiPanel" style="display:none; margin-bottom: 16px; gap: 8px; align-items: center;">
+    <button class="mode-btn" style="background:#3b82f6; border-color:#3b82f6;" onclick="hostRoom()">Host Room</button>
+    <input id="roomInput" placeholder="4-LETTER CODE" maxlength="6" style="padding:10px; border-radius:8px; border:2px solid #475569; background:#1e293b; color:#fff; font-weight:bold; width:140px; text-align:center; text-transform:uppercase;">
+    <button class="mode-btn" style="background:#8b5cf6; border-color:#8b5cf6;" onclick="joinRoom()">Join Room</button>
+  </div>
   <div class="modes">
     <button id="btnZombie" class="mode-btn active" onclick="pickMode('zombie')">Zombie Tag</button>
     <button id="btnRegular" class="mode-btn" onclick="pickMode('regular')">Regular Tag</button>
@@ -475,7 +485,11 @@ if (p3 && p4) { ctx.beginPath(); ctx.moveTo(p3.sx, p3.sy); ctx.lineTo(p4.sx, p4.
 const items = new Array();
 for (const b of boxes) items.push({ dist: Math.hypot(b.x - camX, b.z - camZ), draw: () => draw3DBox(b.x, b.y, b.z, b.w, b.h, b.d, b.topCol, b.sideCol, camX, camY, camZ) });
 for (const rm of ramps) items.push({ dist: Math.hypot(rm.x - camX, rm.z - camZ), draw: () => draw3DRamp(rm, camX, camY, camZ) });
-for (const bot of bots) items.push({ dist: Math.hypot(bot.x - camX, bot.z - camZ), draw: () => drawCubeBot(bot, camX, camY, camZ) });
+  for (const bot of bots) items.push({ dist: Math.hypot(bot.x - camX, bot.z - camZ), draw: () => drawCubeBot(bot, camX, camY, camZ) });
+
+      remotePlayers.forEach(rp => items.push({ dist: Math.hypot(rp.x - camX, rp.z - camZ), draw: () => drawCubeBot(rp, camX, camY, camZ) }));
+
+({ dist: Math.hypot(bot.x - camX, bot.z - camZ), draw: () => drawCubeBot(bot, camX, camY, camZ) });
 if (mode === 'trial') {
 const bob = Math.sin(performance.now() / 200) * 0.25;
 for (const bn of bananas) {
@@ -489,6 +503,76 @@ ctx.fillStyle = 'rgba(56, 189, 248, 0.28)';
 ctx.fillRect(0, 0, canvas.width, canvas.height);
 }
 }
+  let lobbyType = 'bots', peer = null, isHost = false, netTimer = 0;
+const conns = new Array();
+const remotePlayers = new Map();
+
+function setLobbyType(t) {
+  lobbyType = t;
+  document.getElementById('btnVsBots').className = t === 'bots' ? 'mode-btn active' : 'mode-btn';
+  document.getElementById('btnMulti').className = t === 'multi' ? 'mode-btn active' : 'mode-btn';
+  document.getElementById('multiPanel').style.display = t === 'multi' ? 'flex' : 'none';
+  if (t === 'bots') resetRound();
+}
+
+function hostRoom() {
+  const code = Math.random().toString(36).substring(2, 6).toUpperCase();
+  subMsg.textContent = 'Creating room ' + code + '...';
+  peer = new Peer('BURGTAG-' + code);
+  peer.on('open', () => {
+    isHost = true;
+    bots.length = 0;
+    subMsg.textContent = 'ROOM CODE: ' + code + ' (Share with up to 7 friends, then click PLAY ROUND!)';
+  });
+  peer.on('connection', conn => {
+    if (conns.length >= 7) { conn.close(); return; }
+    conns.push(conn);
+    const pName = 'Player ' + (conns.length + 1);
+    conn.on('data', d => {
+      if (d.type === 'pos') {
+        remotePlayers.set(conn.peer, { name: pName, x: d.x, y: d.y, z: d.z, it: d.it, frozen: d.frozen, anim: d.anim });
+        // Check tag collisions on host
+        if (Math.hypot(player.x - d.x, player.z - d.z) < 1.6 && Math.abs(player.y - d.y) < 2.0) {
+          if (player.it && !d.it) conn.send({ type: 'tagged', mode: mode });
+          if (d.it && !player.it) {
+            if (mode === 'zombie') player.it = true;
+            if (mode === 'ice') player.frozen = true;
+            if (mode === 'regular') { player.it = true; conn.send({ type: 'untag' }); }
+          }
+        }
+      }
+    });
+    conn.on('close', () => remotePlayers.delete(conn.peer));
+  });
+}
+
+function joinRoom() {
+  const code = document.getElementById('roomInput').value.trim().toUpperCase();
+  if (!code) return;
+  subMsg.textContent = 'Joining room ' + code + '...';
+  peer = new Peer();
+  peer.on('open', () => {
+    const conn = peer.connect('BURGTAG-' + code);
+    conns.push(conn);
+    conn.on('open', () => {
+      isHost = false;
+      bots.length = 0;
+      subMsg.textContent = 'CONNECTED TO ' + code + '! Click PLAY ROUND!';
+    });
+    conn.on('data', d => {
+      if (d.type === 'world') {
+        remotePlayers.clear();
+        for (const p of d.list) if (p.id !== peer.id) remotePlayers.set(p.id, p);
+      } else if (d.type === 'tagged') {
+        if (d.mode === 'zombie' || d.mode === 'regular') player.it = true;
+        if (d.mode === 'ice') player.frozen = true;
+      } else if (d.type === 'untag') {
+        player.it = false;
+      }
+    });
+  });
+}
+
 resetRound();
 let last = performance.now();
 function loop(now) {
